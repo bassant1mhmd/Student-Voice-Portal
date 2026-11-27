@@ -36,7 +36,10 @@ const config = {
   privacySecret: process.env.PRIVACY_SECRET,
   aiProvider: process.env.AI_PROVIDER || 'gemini',
   aiApiKey: process.env.AI_API_KEY || '',
-  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 15000)
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 15000),
+  adminName: process.env.ADMIN_NAME,
+  adminEmail: process.env.ADMIN_EMAIL,
+  adminPassword: process.env.ADMIN_PASSWORD
 };
 
 module.exports = config;
