@@ -1,24 +1,8 @@
-
 const Feedback = require('../models/Feedback');
-const StatusHistory = require('../models/StatusHistory');
-const AdminResponse = require('../models/AdminResponse');
-
 const identityService = require('./identityService');
 const AppError = require('../utils/AppError');
-
-const toStudentView = (f) => ({
-  _id: f._id,
-  title: f.title,
-  description: f.description,
-  type: f.type,
-  category: f.category,
-  isAnonymous: f.isAnonymous,
-  priority: f.priority,
-  status: f.status,
-  department: f.department,
-  createdAt: f.createdAt,
-  updatedAt: f.updatedAt,
-});
+const { withTransaction } = require('../config/db');
+const { computeOwnerKey } = require('../utils/hmac');
 
 const getOwnedFeedbackOrFail = async (user, feedbackId) => {
   const owns = await identityService.isOwner(feedbackId, user._id);
@@ -32,100 +16,56 @@ const getOwnedFeedbackOrFail = async (user, feedbackId) => {
   return feedback;
 };
 
-const createFeedback = async (user, data) => {
-  const feedback = await Feedback.create({
-    title: data.title,
-    description: data.description,
-    type: data.type,
-    category: data.category,
-    isAnonymous: data.isAnonymous,
+const createFeedback = (user, data) =>
+  withTransaction(async (transaction) => {
+    const feedback = await Feedback.create(data, transaction);
+
+    await identityService.linkIdentity(
+      { feedbackId: feedback._id, user, isAnonymous: data.isAnonymous },
+      transaction
+    );
+
+    return feedback;
   });
 
-  try {
-    await identityService.linkIdentity({
-      feedbackId: feedback._id,
-      user,
-      isAnonymous: data.isAnonymous,
-    });
-  } catch (err) {
-    await Feedback.findByIdAndDelete(feedback._id);
-    throw err;
-  }
-
-  return toStudentView(feedback);
-};
-
-const getMyFeedback = async (user, query) => {
-  const ids = await identityService.getOwnedFeedbackIds(user._id);
-
-  const filter = { _id: { $in: ids } };
-
-  if (query.status) filter.status = query.status;
-  if (query.type) filter.type = query.type;
-
-  const skip = (query.page - 1) * query.limit;
-  const direction = query.order === 'asc' ? 1 : -1;
-
-  const [items, total] = await Promise.all([
-    Feedback.find(filter)
-      .sort({ createdAt: direction })
-      .skip(skip)
-      .limit(query.limit),
-
-    Feedback.countDocuments(filter),
-  ]);
+const getMyFeedback = async (user, filters) => {
+  const { items, total } = await Feedback.findByOwner(
+    computeOwnerKey(user._id),
+    filters
+  );
 
   return {
-    items: items.map(toStudentView),
-
+    items,
     pagination: {
-      page: query.page,
-      limit: query.limit,
+      page: filters.page,
+      limit: filters.limit,
       total,
-      totalPages: Math.ceil(total / query.limit),
-    },
+      totalPages: Math.ceil(total / filters.limit)
+    }
   };
 };
 
 const getMyFeedbackById = async (user, feedbackId) => {
   const feedback = await getOwnedFeedbackOrFail(user, feedbackId);
+  const responses = await Feedback.findResponses(feedback._id);
 
-  const responses = await AdminResponse.find({
-    feedback: feedback._id,
-  })
-    .select('message createdAt -_id')
-    .sort({ createdAt: 1 });
-
-  return { ...toStudentView(feedback), responses };
+  return { ...feedback, responses };
 };
 
 const getMyFeedbackHistory = async (user, feedbackId) => {
   const feedback = await getOwnedFeedbackOrFail(user, feedbackId);
 
-  return StatusHistory.find({
-    feedback: feedback._id,
-  })
-    .select('previousStatus newStatus createdAt -_id')
-    .sort({ createdAt: 1 });
+  return Feedback.findHistory(feedback._id);
 };
 
 const deleteMyFeedback = async (user, feedbackId) => {
   const feedback = await getOwnedFeedbackOrFail(user, feedbackId);
 
   if (feedback.status !== 'Pending') {
-    throw new AppError(
-      'Only feedback with status Pending can be deleted',
-      409
-    );
+    throw new AppError('Only feedback with status Pending can be deleted', 409);
   }
 
-  await Promise.all([
-    StatusHistory.deleteMany({ feedback: feedback._id }),
-    AdminResponse.deleteMany({ feedback: feedback._id }),
-    identityService.deleteByFeedback(feedback._id),
-  ]);
-
-  await feedback.deleteOne();
+  await Feedback.remove(feedback._id);
 };
 
 module.exports = {
@@ -133,5 +73,5 @@ module.exports = {
   getMyFeedback,
   getMyFeedbackById,
   getMyFeedbackHistory,
-  deleteMyFeedback,
+  deleteMyFeedback
 };

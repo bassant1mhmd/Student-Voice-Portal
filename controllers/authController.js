@@ -8,7 +8,7 @@ const generateToken = require('../utils/generateToken');
 const register = asyncHandler(async (req, res, next) => {
   const { name, email, password } = req.body;
 
-  const existingUser = await User.findOne({ email });
+  const existingUser = await User.findByEmailWithPassword(email);
 
   if (existingUser) {
     throw new AppError('Email is already registered', 409);
@@ -37,9 +37,9 @@ const register = asyncHandler(async (req, res, next) => {
 const login = asyncHandler(async (req, res, next) => {
   const { email, password } = req.body;
 
-  const user = await User.findOne({ email }).select('+password');
+  const user = await User.findByEmailWithPassword(email);
 
-  if (!user || !(await user.comparePassword(password))) {
+  if (!user || !(await User.comparePassword(password, user.password))) {
     throw new AppError('Invalid email or password', 401);
   }
 
@@ -47,6 +47,7 @@ const login = asyncHandler(async (req, res, next) => {
     throw new AppError('Your account is disabled', 401);
   }
 
+  delete user.password;
   const token = generateToken(user._id);
 
   res.status(200).json({

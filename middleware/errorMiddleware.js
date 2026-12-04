@@ -3,14 +3,8 @@ const errorMiddleware = (err, req, res, next) => {
   let statusCode = err.statusCode || 500;
   let message = err.message || 'Internal Server Error';
 
-  // Invalid MongoDB ID
-  if (err.name === 'CastError') {
-    statusCode = 400;
-    message = 'Invalid resource ID';
-  }
-
-  // Duplicate email or other unique field
-  if (err.code === 11000) {
+  // Duplicate email or other unique value (SQL Server error numbers)
+  if (err.number === 2627 || err.number === 2601) {
     statusCode = 409;
     message = 'This value already exists';
   }
@@ -27,10 +21,10 @@ const errorMiddleware = (err, req, res, next) => {
     message = 'Your session has expired. Please log in again.';
   }
 
-  // Mongoose validation error
-  if (err.name === 'ValidationError') {
-    statusCode = 400;
-    message = 'Database validation failed';
+  // Do not show internal error details to users
+  if (statusCode === 500) {
+    console.error(err);
+    message = 'Internal Server Error';
   }
 
   const response = {

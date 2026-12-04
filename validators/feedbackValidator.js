@@ -24,7 +24,7 @@ const myFeedbackQuerySchema = Joi.object({
 });
 
 const idParamSchema = Joi.object({
-  id: Joi.string().hex().length(24).required(),
+  id: Joi.number().integer().min(1).max(2147483647).required(),
 });
 
 module.exports = {

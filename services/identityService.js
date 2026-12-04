@@ -1,36 +1,26 @@
-
-const FeedbackIdentity = require('../models/FeedbackIdentity');
-
+const { query } = require('../config/db');
 const { computeOwnerKey } = require('../utils/hmac');
 
-const linkIdentity = async ({ feedbackId, user, isAnonymous }) => {
-  await FeedbackIdentity.create({
-    feedback: feedbackId,
-    ownerKey: computeOwnerKey(user._id),
-    student: isAnonymous ? null : user._id,
-  });
-};
-
-const getOwnedFeedbackIds = (userId) =>
-  FeedbackIdentity.distinct('feedback', {
-    ownerKey: computeOwnerKey(userId),
-  });
+const linkIdentity = ({ feedbackId, user, isAnonymous }, transaction) =>
+  query(
+    `INSERT INTO FeedbackIdentity (feedbackId, ownerKey, studentId)
+     VALUES (@feedbackId, @ownerKey, @studentId)`,
+    {
+      feedbackId,
+      ownerKey: computeOwnerKey(user._id),
+      studentId: isAnonymous ? null : user._id
+    },
+    transaction
+  );
 
 const isOwner = async (feedbackId, userId) => {
-  const found = await FeedbackIdentity.exists({
-    feedback: feedbackId,
-    ownerKey: computeOwnerKey(userId),
-  });
+  const rows = await query(
+    `SELECT 1 AS found FROM FeedbackIdentity
+     WHERE feedbackId = @feedbackId AND ownerKey = @ownerKey`,
+    { feedbackId, ownerKey: computeOwnerKey(userId) }
+  );
 
-  return Boolean(found);
+  return rows.length > 0;
 };
 
-const deleteByFeedback = (feedbackId) =>
-  FeedbackIdentity.deleteOne({ feedback: feedbackId });
-
-module.exports = {
-  linkIdentity,
-  getOwnedFeedbackIds,
-  isOwner,
-  deleteByFeedback,
-};
+module.exports = { linkIdentity, isOwner };
