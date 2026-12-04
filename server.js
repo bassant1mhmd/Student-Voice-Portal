@@ -2,7 +2,7 @@
 const config = require('./config/env');
 
 // Import database connection
-const connectDB = require('./config/db');
+const { connectDB } = require('./config/db');
 
 // Import Express app
 const app = require('./app');
@@ -10,7 +10,7 @@ const app = require('./app');
 // Start server
 const startServer = async () => {
   try {
-    // Connect to MongoDB first
+    // Connect to SQL Server first
     await connectDB();
 
     // Start listening for requests

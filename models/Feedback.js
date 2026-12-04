@@ -1,130 +1,80 @@
+const { query } = require('../config/db');
 
-const mongoose = require('mongoose');
+const COLUMNS = `id AS _id, title, description, type, category, isAnonymous,
+  priority, status, department, createdAt, updatedAt`;
 
-const {
-  FEEDBACK_TYPES,
-  CATEGORIES,
-  PRIORITIES,
-  STATUSES,
-  AI_STATUSES,
-} = require('../config/constants');
-
-const feedbackSchema = new mongoose.Schema(
-  {
-    title: {
-      type: String,
-      required: [true, 'Title is required'],
-      trim: true,
-      minlength: 3,
-      maxlength: 150,
+const create = async (data, transaction) => {
+  const rows = await query(
+    `INSERT INTO Feedback (title, description, type, category, isAnonymous)
+     OUTPUT INSERTED.id AS _id
+     VALUES (@title, @description, @type, @category, @isAnonymous)`,
+    {
+      title: data.title,
+      description: data.description,
+      type: data.type,
+      category: data.category,
+      isAnonymous: data.isAnonymous
     },
+    transaction
+  );
 
-    description: {
-      type: String,
-      required: [true, 'Description is required'],
-      trim: true,
-      minlength: 10,
-      maxlength: 3000,
-    },
+  return findById(rows[0]._id, transaction);
+};
 
-    type: {
-      type: String,
-      enum: FEEDBACK_TYPES,
-      required: true,
-    },
+const findById = async (id, transaction) => {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM Feedback WHERE id = @id`,
+    { id },
+    transaction
+  );
+  return rows[0] || null;
+};
 
-    category: {
-      type: String,
-      enum: CATEGORIES,
-      default: 'Other',
-    },
+// One page of the feedback that belongs to an owner key
+const findByOwner = async (ownerKey, { status, type, page, limit, order }) => {
+  const params = { ownerKey };
+  let where = `WHERE id IN (SELECT feedbackId FROM FeedbackIdentity WHERE ownerKey = @ownerKey)`;
 
-    isAnonymous: {
-      type: Boolean,
-      required: true,
-    },
+  if (status) {
+    where += ' AND status = @status';
+    params.status = status;
+  }
 
-    priority: {
-      type: String,
-      enum: [...PRIORITIES, null],
-      default: null,
-    },
+  if (type) {
+    where += ' AND type = @type';
+    params.type = type;
+  }
 
-    status: {
-      type: String,
-      enum: STATUSES,
-      default: 'Pending',
-    },
+  const direction = order === 'asc' ? 'ASC' : 'DESC';
 
-    department: {
-      type: String,
-      trim: true,
-      default: null,
-    },
+  const [items, count] = await Promise.all([
+    query(
+      `SELECT ${COLUMNS} FROM Feedback ${where}
+       ORDER BY createdAt ${direction}, id ${direction}
+       OFFSET @skip ROWS FETCH NEXT @limit ROWS ONLY`,
+      { ...params, skip: (page - 1) * limit, limit }
+    ),
+    query(`SELECT COUNT(*) AS total FROM Feedback ${where}`, params)
+  ]);
 
-    aiStatus: {
-      type: String,
-      enum: AI_STATUSES,
-      default: 'pending',
-    },
+  return { items, total: count[0].total };
+};
 
-    aiAttempts: {
-      type: Number,
-      default: 0,
-    },
+const findResponses = (feedbackId) =>
+  query(
+    `SELECT message, createdAt FROM AdminResponses
+     WHERE feedbackId = @feedbackId ORDER BY createdAt`,
+    { feedbackId }
+  );
 
-    aiSummary: {
-      type: String,
-      default: null,
-    },
+const findHistory = (feedbackId) =>
+  query(
+    `SELECT previousStatus, newStatus, createdAt FROM StatusHistory
+     WHERE feedbackId = @feedbackId ORDER BY createdAt`,
+    { feedbackId }
+  );
 
-    aiClassification: {
-      category: {
-        type: String,
-        enum: [...CATEGORIES, null],
-        default: null,
-      },
+// Identity, responses and history are removed automatically (ON DELETE CASCADE)
+const remove = (id) => query('DELETE FROM Feedback WHERE id = @id', { id });
 
-      type: {
-        type: String,
-        enum: [...FEEDBACK_TYPES, null],
-        default: null,
-      },
-
-      priority: {
-        type: String,
-        enum: [...PRIORITIES, null],
-        default: null,
-      },
-
-      confidence: {
-        type: Number,
-        min: 0,
-        max: 1,
-        default: null,
-      },
-
-      duplicateOf: [
-        {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: 'Feedback',
-        },
-      ],
-    },
-
-    aiLastError: {
-      type: String,
-      default: null,
-    },
-  },
-  { timestamps: true }
-);
-
-feedbackSchema.index({ title: 'text', description: 'text' });
-feedbackSchema.index({ status: 1, priority: 1, createdAt: -1 });
-feedbackSchema.index({ category: 1 });
-feedbackSchema.index({ type: 1 });
-feedbackSchema.index({ department: 1 });
-feedbackSchema.index({ aiStatus: 1 });
-
-module.exports = mongoose.model('Feedback', feedbackSchema);
+module.exports = { create, findById, findByOwner, findResponses, findHistory, remove };

@@ -1,7 +1,6 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const mongoSanitize = require('express-mongo-sanitize');
 const morgan = require('morgan');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const authRoutes = require('./routes/authRoutes');
@@ -29,10 +28,6 @@ if (process.env.NODE_ENV === 'development') {
 // Read JSON data
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
-
-// Protect against MongoDB injection
-
-app.use(mongoSanitize());
 
 // Limit requests
 app.use('/api', generalLimiter);

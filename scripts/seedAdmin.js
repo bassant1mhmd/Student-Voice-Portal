@@ -1,9 +1,8 @@
 
 require('dotenv').config();
 const config = require('../config/env');
-const mongoose = require('mongoose');
 const User = require('../models/User');
-const connectDB = require('../config/db');
+const { connectDB, disconnectDB } = require('../config/db');
 
 const seedAdmin = async () => {
   try {
@@ -18,7 +17,7 @@ const password = config.adminPassword;
 
     await connectDB();
 
-    const existingAdmin = await User.findOne({ email });
+    const existingAdmin = await User.findByEmailWithPassword(email.trim().toLowerCase());
 
     if (existingAdmin) {
       console.log('Admin account already exists.');
@@ -37,7 +36,7 @@ const password = config.adminPassword;
     console.error('Error creating admin:', error.message);
     process.exitCode = 1;
   } finally {
-    await mongoose.disconnect();
+    await disconnectDB();
   }
 };
 

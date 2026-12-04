@@ -22,12 +22,5 @@ module.exports = {
     'In Progress',
     'Resolved',
     'Rejected'
-  ],
-
-  AI_STATUSES: [
-    'pending',
-    'processing',
-    'completed',
-    'failed'
   ]
 };

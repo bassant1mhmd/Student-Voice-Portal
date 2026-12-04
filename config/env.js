@@ -2,7 +2,10 @@
 require('dotenv').config();
 
 const requiredEnvVars = [
-  'MONGO_URI',
+  'DB_SERVER',
+  'DB_NAME',
+  'DB_USER',
+  'DB_PASSWORD',
   'JWT_SECRET',
   'PRIVACY_SECRET',
   'CLIENT_URL'
@@ -30,13 +33,17 @@ const config = {
   port: process.env.PORT || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   clientUrl: process.env.CLIENT_URL,
-  mongoUri: process.env.MONGO_URI,
+  db: {
+    server: process.env.DB_SERVER,
+    port: Number(process.env.DB_PORT || 1433),
+    instanceName: process.env.DB_INSTANCE || '',
+    database: process.env.DB_NAME,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD
+  },
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   privacySecret: process.env.PRIVACY_SECRET,
-  aiProvider: process.env.AI_PROVIDER || 'gemini',
-  aiApiKey: process.env.AI_API_KEY || '',
-  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 15000),
   adminName: process.env.ADMIN_NAME,
   adminEmail: process.env.ADMIN_EMAIL,
   adminPassword: process.env.ADMIN_PASSWORD

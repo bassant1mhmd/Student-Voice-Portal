@@ -1,66 +1,38 @@
-
-const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
+const { query } = require('../config/db');
 
 const SALT_ROUNDS = 12;
 
-const userSchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: [true, 'Name is required'],
-      trim: true,
-      minlength: [2, 'Name must be at least 2 characters'],
-      maxlength: [50, 'Name must be at most 50 characters']
-    },
+// Columns that are safe to return (no password)
+const COLUMNS = 'id AS _id, name, email, role, isActive, createdAt, updatedAt';
 
-    email: {
-      type: String,
-      required: [true, 'Email is required'],
-      unique: true,
-      lowercase: true,
-      trim: true
-    },
-
-    password: {
-      type: String,
-      required: [true, 'Password is required'],
-      select: false
-    },
-
-    role: {
-      type: String,
-      enum: ['student', 'admin'],
-      default: 'student'
-    },
-
-    isActive: {
-      type: Boolean,
-      default: true
-    }
-  },
-  { timestamps: true }
-);
-
-// Hash the password before saving the user
-userSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
-
-  this.password = await bcrypt.hash(this.password, SALT_ROUNDS);
-});
-
-// Compare entered password with stored hash
-userSchema.methods.comparePassword = function (candidatePassword) {
-  return bcrypt.compare(candidatePassword, this.password);
+const findById = async (id) => {
+  const rows = await query(`SELECT ${COLUMNS} FROM Users WHERE id = @id`, { id });
+  return rows[0] || null;
 };
 
-// Remove sensitive fields from JSON responses
-userSchema.set('toJSON', {
-  transform: (doc, ret) => {
-    delete ret.password;
-    delete ret.__v;
-    return ret;
-  }
-});
+// Includes the password hash, used only for login
+const findByEmailWithPassword = async (email) => {
+  const rows = await query(
+    `SELECT ${COLUMNS}, password FROM Users WHERE email = @email`,
+    { email }
+  );
+  return rows[0] || null;
+};
 
-module.exports = mongoose.model('User', userSchema);
+const create = async ({ name, email, password, role = 'student' }) => {
+  const hash = await bcrypt.hash(password, SALT_ROUNDS);
+
+  const rows = await query(
+    `INSERT INTO Users (name, email, password, role)
+     OUTPUT INSERTED.id AS _id
+     VALUES (@name, @email, @hash, @role)`,
+    { name, email: email.trim().toLowerCase(), hash, role }
+  );
+
+  return findById(rows[0]._id);
+};
+
+const comparePassword = (candidate, hash) => bcrypt.compare(candidate, hash);
+
+module.exports = { findById, findByEmailWithPassword, create, comparePassword };
